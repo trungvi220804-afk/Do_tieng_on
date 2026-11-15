@@ -1,0 +1,1168 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<meta name="theme-color" content="#0b1322" />
+<title>Đo tiếng ồn dBA</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --bg: #0b1322;
+    --meter-bg: #101c2f;
+    --line: rgba(148, 163, 184, .16);
+    --text: #e6edf7;
+    --muted: #8ba0b8;
+    --accent: #22d3ee;
+    --green: #34d399;
+    --red: #f87171;
+  }
+
+  * { box-sizing: border-box; }
+
+  html, body { margin: 0; }
+
+  body {
+    min-height: 100svh;
+    padding: calc(env(safe-area-inset-top) + 14px) 14px calc(env(safe-area-inset-bottom) + 24px);
+    background:
+      radial-gradient(700px 380px at 50% -8%, rgba(34, 211, 238, .13), transparent 65%),
+      var(--bg);
+    color: var(--text);
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  [hidden] { display: none !important; }
+
+  .app {
+    max-width: 460px;
+    margin: 0 auto;
+    display: flex;
+    flex-direction: column;
+    gap: 12px;
+  }
+
+  /* ---------- Header ---------- */
+  .topbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 2px 4px;
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 1.05rem;
+    font-weight: 650;
+    letter-spacing: .01em;
+  }
+
+  .subtitle {
+    margin: 3px 0 0;
+    font-size: .72rem;
+    color: var(--muted);
+  }
+
+  .badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    flex: 0 0 auto;
+    padding: 6px 10px;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    background: rgba(148, 163, 184, .06);
+    color: var(--muted);
+    font-size: .72rem;
+    font-weight: 600;
+    white-space: nowrap;
+  }
+
+  .badge::before {
+    content: "";
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: currentColor;
+    opacity: .75;
+  }
+
+  .badge.live {
+    color: #5eead4;
+    border-color: rgba(45, 212, 191, .35);
+    background: rgba(45, 212, 191, .1);
+  }
+
+  .badge.live::before {
+    background: #2dd4bf;
+    animation: pulse 1.5s ease-in-out infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 0 0 rgba(45, 212, 191, .45); }
+    50% { box-shadow: 0 0 0 5px rgba(45, 212, 191, 0); }
+  }
+
+  .warn {
+    padding: 10px 12px;
+    border: 1px solid rgba(251, 191, 36, .35);
+    border-radius: 12px;
+    background: rgba(251, 191, 36, .1);
+    color: #fde68a;
+    font-size: .78rem;
+    line-height: 1.5;
+  }
+
+  /* ---------- Meter card ---------- */
+  .meter {
+    padding: 20px 18px 16px;
+    border: 1px solid var(--line);
+    border-radius: 24px;
+    background: var(--meter-bg);
+    box-shadow:
+      0 18px 40px rgba(0, 0, 0, .35),
+      inset 0 1px 0 rgba(255, 255, 255, .03);
+  }
+
+  .readout {
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 8px;
+    min-height: clamp(74px, 21vw, 104px);
+  }
+
+  .value {
+    font-size: clamp(3.4rem, 19vw, 5.4rem);
+    font-weight: 700;
+    line-height: .92;
+    letter-spacing: -.045em;
+    font-variant-numeric: tabular-nums;
+    color: var(--accent);
+    transition: color .25s ease;
+  }
+
+  .unit {
+    padding-bottom: .65rem;
+    color: var(--muted);
+    font-size: 1rem;
+    font-weight: 600;
+    letter-spacing: .04em;
+  }
+
+  .level-label {
+    margin: 8px 0 14px;
+    min-height: 1.15em;
+    text-align: center;
+    font-size: .82rem;
+    color: var(--muted);
+  }
+
+  .gauge {
+    position: relative;
+    height: 14px;
+    border-radius: 999px;
+    background: linear-gradient(
+      90deg,
+      #22c55e 0%,
+      #84cc16 30%,
+      #facc15 50%,
+      #fb923c 68%,
+      #ef4444 88%,
+      #ef4444 100%
+    );
+    overflow: hidden;
+  }
+
+  .gauge-mask {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    background: var(--meter-bg);
+    transition: left .09s linear;
+  }
+
+  .scale {
+    display: flex;
+    justify-content: space-between;
+    margin-top: 6px;
+    color: var(--muted);
+    font-size: .66rem;
+    font-variant-numeric: tabular-nums;
+  }
+
+  #chart {
+    display: block;
+    width: 100%;
+    height: 120px;
+    margin-top: 12px;
+  }
+
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-top: 12px;
+    padding-top: 12px;
+    border-top: 1px solid var(--line);
+  }
+
+  .stat {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 4px;
+  }
+
+  .stat + .stat { border-left: 1px solid var(--line); }
+
+  .stat-label {
+    color: var(--muted);
+    font-size: .64rem;
+    font-weight: 600;
+    letter-spacing: .07em;
+    text-transform: uppercase;
+  }
+
+  .stat strong {
+    color: #dbeafe;
+    font-size: 1.02rem;
+    font-weight: 650;
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- Buttons / status ---------- */
+  .actions {
+    display: grid;
+    grid-template-columns: 1.3fr 1fr;
+    gap: 10px;
+  }
+
+  .btn {
+    height: 54px;
+    padding: 0 16px;
+    border: 0;
+    border-radius: 16px;
+    font: inherit;
+    font-size: 1rem;
+    font-weight: 650;
+    letter-spacing: .01em;
+    cursor: pointer;
+    touch-action: manipulation;
+    transition: transform .08s ease, opacity .15s ease, background-color .15s ease;
+  }
+
+  .btn:active:not(:disabled) { transform: scale(.985); }
+
+  .btn:disabled { cursor: not-allowed; opacity: .4; }
+
+  .btn-start {
+    color: #032a27;
+    background: linear-gradient(180deg, #2dd4bf, #14b8a6);
+    box-shadow: 0 10px 24px rgba(20, 184, 166, .25);
+  }
+
+  .btn-stop {
+    color: #fca5a5;
+    background: rgba(248, 113, 113, .1);
+    border: 1px solid rgba(248, 113, 113, .45);
+  }
+
+  .btn-stop:disabled {
+    color: var(--muted);
+    background: rgba(148, 163, 184, .04);
+    border-color: var(--line);
+  }
+
+  .btn-small {
+    height: 40px;
+    padding: 0 14px;
+    border: 1px solid rgba(34, 211, 238, .35);
+    border-radius: 12px;
+    background: rgba(34, 211, 238, .12);
+    color: #67e8f9;
+    font-size: .85rem;
+    flex: 0 0 auto;
+  }
+
+  .status {
+    margin: 0;
+    min-height: 1.2em;
+    text-align: center;
+    color: var(--muted);
+    font-size: .78rem;
+    line-height: 1.4;
+  }
+
+  .status.error { color: #fca5a5; }
+
+  /* ---------- Settings ---------- */
+  .settings {
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    background: rgba(17, 29, 49, .65);
+    overflow: hidden;
+  }
+
+  .settings summary {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 14px 16px;
+    font-size: .88rem;
+    font-weight: 600;
+    list-style: none;
+    cursor: pointer;
+  }
+
+  .settings summary::-webkit-details-marker { display: none; }
+
+  .settings summary::after {
+    content: "▾";
+    color: var(--muted);
+    transition: transform .2s ease;
+  }
+
+  .settings[open] summary::after { transform: rotate(180deg); }
+
+  .settings-body { padding: 0 16px 16px; }
+
+  .field {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+    padding: 12px 0;
+    border-top: 1px dashed var(--line);
+  }
+
+  .field label {
+    font-size: .8rem;
+    font-weight: 600;
+    color: #c7d5e5;
+  }
+
+  .field input[type="text"],
+  .field input[type="url"],
+  .field input[type="number"],
+  .field select {
+    width: 100%;
+    height: 42px;
+    padding: 0 12px;
+    border: 1px solid rgba(148, 163, 184, .22);
+    border-radius: 10px;
+    background: #0a1422;
+    color: var(--text);
+    font: inherit;
+    font-size: 16px;
+  }
+
+  .field input[type="number"] { max-width: 150px; }
+
+  .field input:focus,
+  .field select:focus {
+    outline: 2px solid rgba(34, 211, 238, .45);
+    outline-offset: 1px;
+  }
+
+  .hint {
+    margin: 0;
+    color: var(--muted);
+    font-size: .72rem;
+    line-height: 1.55;
+  }
+
+  .hint code {
+    padding: 1px 4px;
+    border-radius: 4px;
+    background: rgba(148, 163, 184, .12);
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: .7rem;
+  }
+
+  .switch-field { flex-direction: row; align-items: center; justify-content: space-between; gap: 12px; }
+
+  .switch {
+    appearance: none;
+    -webkit-appearance: none;
+    position: relative;
+    flex: 0 0 auto;
+    width: 46px;
+    height: 26px;
+    margin: 0;
+    border: 1px solid transparent;
+    border-radius: 999px;
+    background: rgba(148, 163, 184, .25);
+    cursor: pointer;
+    transition: background .2s ease;
+  }
+
+  .switch::after {
+    content: "";
+    position: absolute;
+    top: 3px;
+    left: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #e2e8f0;
+    transition: transform .2s ease;
+  }
+
+  .switch:checked { background: #0ea5b7; }
+  .switch:checked::after { transform: translateX(20px); }
+
+  .send-actions {
+    display: flex;
+    align-items: center;
+    gap: 12px;
+    padding-top: 14px;
+    border-top: 1px dashed var(--line);
+  }
+
+  .send-status {
+    flex: 1;
+    margin: 0;
+    color: var(--muted);
+    font-size: .74rem;
+    line-height: 1.45;
+  }
+
+  .send-status.error { color: #fca5a5; }
+
+  .disclaimer {
+    margin: 2px 6px 0;
+    text-align: center;
+    color: #6d8199;
+    font-size: .7rem;
+    line-height: 1.55;
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div>
+      <h1>Đo tiếng ồn</h1>
+      <p class="subtitle">Mức áp suất âm thanh ước lượng · dBA</p>
+    </div>
+    <span class="badge" id="statusBadge">Sẵn sàng</span>
+  </header>
+
+  <div class="warn" id="warnBox" hidden>
+    Trang cần chạy trên <strong>HTTPS</strong> hoặc <strong>localhost</strong> để trình duyệt cho phép truy cập micro.
+  </div>
+
+  <section class="meter" aria-label="Kết quả đo">
+    <div class="readout">
+      <span class="value" id="dbValue">--</span>
+      <span class="unit">dBA</span>
+    </div>
+    <p class="level-label" id="levelLabel">Nhấn “Bắt đầu đo” để cấp quyền micro</p>
+
+    <div class="gauge" aria-hidden="true">
+      <div class="gauge-mask" id="gaugeMask"></div>
+    </div>
+    <div class="scale" aria-hidden="true">
+      <span>30</span><span>50</span><span>70</span><span>90</span><span>110+</span>
+    </div>
+
+    <canvas id="chart" aria-hidden="true"></canvas>
+
+    <div class="stats">
+      <div class="stat">
+        <span class="stat-label">Leq</span>
+        <strong id="leq">--</strong>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Cao nhất</span>
+        <strong id="peak">--</strong>
+      </div>
+      <div class="stat">
+        <span class="stat-label">Thời gian</span>
+        <strong id="duration">00:00</strong>
+      </div>
+    </div>
+  </section>
+
+  <div class="actions">
+    <button type="button" class="btn btn-start" id="startBtn">Bắt đầu đo</button>
+    <button type="button" class="btn btn-stop" id="stopBtn" disabled>Dừng đo</button>
+  </div>
+  <p class="status" id="statusMsg" role="status">Sẵn sàng.</p>
+
+  <details class="settings">
+    <summary>Cài đặt &amp; gửi dữ liệu</summary>
+    <div class="settings-body">
+      <div class="field">
+        <label for="calibration">Hiệu chuẩn bù (dB)</label>
+        <input id="calibration" type="number" inputmode="decimal" step="0.5" value="94" />
+        <p class="hint">dBA hiển thị = dBFS + giá trị bù. Chỉnh số này cho khớp với một máy đo chuẩn (mặc định 94). Số lớn hơn ⇒ kết quả đo lớn hơn.</p>
+      </div>
+
+      <div class="field">
+        <label for="weighting">Hằng số thời gian</label>
+        <select id="weighting">
+          <option value="fast">Fast (125 ms)</option>
+          <option value="slow">Slow (1 s)</option>
+        </select>
+      </div>
+
+      <div class="field switch-field">
+        <label for="autoSend">Tự động gửi dữ liệu</label>
+        <input id="autoSend" class="switch" type="checkbox" />
+      </div>
+
+      <div class="field">
+        <label for="sendMode">Nơi nhận dữ liệu</label>
+        <select id="sendMode">
+          <option value="thingspeak">ThingSpeak</option>
+          <option value="api">API server (POST JSON)</option>
+        </select>
+      </div>
+
+      <div class="field" id="tsField">
+        <label for="tsKey">ThingSpeak Write API Key</label>
+        <input id="tsKey" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="VD: ABC123XYZ..." />
+        <p class="hint">Giá trị đo được ghi vào <code>field1</code> của channel. Key được lưu cục bộ trên máy.</p>
+      </div>
+
+      <div class="field" id="apiField" hidden>
+        <label for="endpoint">URL API</label>
+        <input id="endpoint" type="url" autocomplete="off" spellcheck="false" placeholder="https://example.com/api/sound" />
+        <p class="hint">Gửi <code>POST</code> JSON: <code>{"device":"phone-spl","dba":62.4,"timestamp":"..."}</code>. Server cần bật CORS và dùng HTTPS nếu trang chạy HTTPS.</p>
+      </div>
+
+      <div class="field">
+        <label for="sendInterval">Chu kỳ gửi tự động</label>
+        <select id="sendInterval">
+          <option value="15">15 giây</option>
+          <option value="30" selected>30 giây</option>
+          <option value="60">60 giây</option>
+          <option value="300">5 phút</option>
+        </select>
+        <p class="hint">ThingSpeak giới hạn tối thiểu 15 giây giữa hai lần cập nhật.</p>
+      </div>
+
+      <div class="send-actions">
+        <button type="button" class="btn btn-small" id="sendNowBtn">Gửi thử</button>
+        <p class="send-status" id="sendStatus" role="status">Chưa gửi.</p>
+      </div>
+    </div>
+  </details>
+
+  <p class="disclaimer">
+    Đây là công cụ ước lượng, chưa được hiệu chuẩn theo thiết bị đo chuẩn và không dùng cho mục đích pháp lý.
+    Micro điện thoại thường suy giảm tần số thấp nên kết quả có thể lệch ở môi trường nhiều tiếng ồn trầm.
+  </p>
+</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const $ = (id) => document.getElementById(id);
+
+  const el = {
+    dbValue: $("dbValue"),
+    levelLabel: $("levelLabel"),
+    gaugeMask: $("gaugeMask"),
+    chart: $("chart"),
+    peak: $("peak"),
+    leq: $("leq"),
+    duration: $("duration"),
+    startBtn: $("startBtn"),
+    stopBtn: $("stopBtn"),
+    status: $("statusMsg"),
+    badge: $("statusBadge"),
+    warnBox: $("warnBox"),
+    calibration: $("calibration"),
+    weighting: $("weighting"),
+    autoSend: $("autoSend"),
+    sendMode: $("sendMode"),
+    sendInterval: $("sendInterval"),
+    tsKey: $("tsKey"),
+    endpoint: $("endpoint"),
+    tsField: $("tsField"),
+    apiField: $("apiField"),
+    sendNowBtn: $("sendNowBtn"),
+    sendStatus: $("sendStatus"),
+  };
+
+  const CHART_H = 120;
+  const MAX_POINTS = 180;
+  const RANGE_MIN = 30;
+  const RANGE_MAX = 110;
+  const LS_KEY = "spl-meter-settings-v1";
+
+  let audioCtx = null;
+  let stream = null;
+  let sourceNode = null;
+  let silentGain = null;
+  let analyser = null;
+  let sections = null;
+  let timeBuf = null;
+  let rafId = null;
+  let running = false;
+  let smoothedPower = null;
+  let lastFrameAt = 0;
+  let lastDisplayAt = 0;
+  let peakDb = null;
+  let leqEnergy = 0;
+  let leqTime = 0;
+  let startedAt = 0;
+  let lastReading = null;
+  let autoTimer = null;
+  let sending = false;
+
+  const history = [];
+  let chartCtx = null;
+
+  /* ================= A-weighting =================
+     Xấp xỉ bộ lọc A-weighting (IEC 61672) bằng biến đổi song tuyến.
+     Bốn điểm không tại z = 1; các cực từ 20.6 / 107.7 / 737.9 / 12194 Hz.
+     Chuẩn hoá để độ lợi tại 1 kHz = 0 dB. */
+  const A_FREQS = [20.598997, 107.65265, 737.86223, 12194.217];
+
+  function buildAWeighting(fs) {
+    const w = A_FREQS.map((f) => 2 * Math.PI * f);
+    const T = 1 / fs;
+    const p = w.map((wi) => (1 - (wi * T) / 2) / (1 + (wi * T) / 2));
+
+    const raw = [
+      { b: [1, -2, 1], a: [1, -2 * p[0], p[0] * p[0]] },
+      { b: [1, -2, 1], a: [1, -(p[1] + p[2]), p[1] * p[2]] },
+      { b: [1, 0, 0], a: [1, -2 * p[3], p[3] * p[3]] },
+    ];
+
+    const omega = (2 * Math.PI * 1000) / fs;
+    let mag = 1;
+    for (const s of raw) mag *= biquadMagnitude(s, omega);
+    const gain = 1 / mag;
+
+    return raw.map((s, i) => {
+      const g = i === 0 ? gain : 1;
+      return {
+        b0: s.b[0] * g,
+        b1: s.b[1] * g,
+        b2: s.b[2] * g,
+        a1: s.a[1],
+        a2: s.a[2],
+        x1: 0, x2: 0, y1: 0, y2: 0,
+      };
+    });
+  }
+
+  function biquadMagnitude({ b, a }, w) {
+    const c1 = Math.cos(w);
+    const s1 = Math.sin(w);
+    const c2 = Math.cos(2 * w);
+    const s2 = Math.sin(2 * w);
+    const nr = b[0] + b[1] * c1 + b[2] * c2;
+    const ni = -(b[1] * s1 + b[2] * s2);
+    const dr = 1 + a[1] * c1 + a[2] * c2;
+    const di = -(a[1] * s1 + a[2] * s2);
+    return Math.hypot(nr, ni) / Math.hypot(dr, di);
+  }
+
+  function filterBuffer(buf, secs) {
+    for (const s of secs) {
+      const b0 = s.b0, b1 = s.b1, b2 = s.b2, a1 = s.a1, a2 = s.a2;
+      let { x1, x2, y1, y2 } = s;
+      for (let i = 0; i < buf.length; i++) {
+        const x = buf[i];
+        const y = b0 * x + b1 * x1 + b2 * x2 - a1 * y1 - a2 * y2;
+        x2 = x1;
+        x1 = x;
+        y2 = y1;
+        y1 = y;
+        buf[i] = y;
+      }
+      s.x1 = x1; s.x2 = x2; s.y1 = y1; s.y2 = y2;
+    }
+  }
+
+  function powerToDba(meanSquare) {
+    // 10*log10(mean square) = mức dBFS của tín hiệu đã lọc A
+    const dbfs = 10 * Math.log10(meanSquare + 1e-20);
+    return dbfs + calibrationOffset();
+  }
+
+  function calibrationOffset() {
+    const v = parseFloat(el.calibration.value);
+    return Number.isFinite(v) ? v : 94;
+  }
+
+  /* ================= Measurement lifecycle ================= */
+  async function startMeasure() {
+    if (running) return;
+    el.startBtn.disabled = true;
+    setStatus("Đang xin quyền truy cập micro…");
+
+    try {
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        throw new Error("Trình duyệt không hỗ trợ getUserMedia. Hãy dùng Chrome hoặc Safari phiên bản mới.");
+      }
+
+      stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: false,
+          noiseSuppression: false,
+          autoGainControl: false,
+          channelCount: 1,
+        },
+      });
+
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      audioCtx = new Ctx();
+      if (audioCtx.state === "suspended") await audioCtx.resume();
+
+      sourceNode = audioCtx.createMediaStreamSource(stream);
+      analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 2048;
+      timeBuf = new Float32Array(analyser.fftSize);
+      sections = buildAWeighting(audioCtx.sampleRate);
+
+      // Nhánh câm giúp đồ thị âm thanh luôn được xử lý trên mọi trình duyệt.
+      silentGain = audioCtx.createGain();
+      silentGain.gain.value = 0;
+      sourceNode.connect(analyser);
+      analyser.connect(silentGain);
+      silentGain.connect(audioCtx.destination);
+
+      resetMeasurements();
+      running = true;
+      startedAt = performance.now();
+      lastFrameAt = 0;
+      lastDisplayAt = 0;
+
+      el.stopBtn.disabled = false;
+      setBadge("Đang đo", true);
+      setStatus("Đang đo…");
+      setupAutoSend();
+      rafId = requestAnimationFrame(loop);
+    } catch (err) {
+      releaseAudio();
+      el.startBtn.disabled = false;
+      el.stopBtn.disabled = true;
+      setBadge("Lỗi", false);
+      setStatus(describeError(err), true);
+    }
+  }
+
+  function stopMeasure() {
+    const wasRunning = running;
+    releaseAudio();
+    el.startBtn.disabled = false;
+    el.stopBtn.disabled = true;
+
+    if (wasRunning) {
+      setBadge("Sẵn sàng", false);
+      setStatus("Đã dừng đo.");
+      el.levelLabel.textContent = "Đã dừng đo";
+      el.levelLabel.style.color = "";
+      el.dbValue.textContent = "--";
+      el.dbValue.style.color = "";
+      el.gaugeMask.style.left = "0%";
+      lastReading = null;
+    }
+  }
+
+  function releaseAudio() {
+    running = false;
+    if (rafId) {
+      cancelAnimationFrame(rafId);
+      rafId = null;
+    }
+    clearAutoSend();
+    smoothedPower = null;
+    lastFrameAt = 0;
+
+    if (sourceNode) {
+      try { sourceNode.disconnect(); } catch (_) {}
+      sourceNode = null;
+    }
+    if (analyser) {
+      try { analyser.disconnect(); } catch (_) {}
+      analyser = null;
+    }
+    if (silentGain) {
+      try { silentGain.disconnect(); } catch (_) {}
+      silentGain = null;
+    }
+    if (stream) {
+      stream.getTracks().forEach((track) => track.stop());
+      stream = null;
+    }
+    if (audioCtx) {
+      const ctx = audioCtx;
+      audioCtx = null;
+      ctx.close().catch(() => {});
+    }
+    sections = null;
+    timeBuf = null;
+  }
+
+  function loop(now) {
+    if (!running || !analyser) return;
+    rafId = requestAnimationFrame(loop);
+
+    analyser.getFloatTimeDomainData(timeBuf);
+    filterBuffer(timeBuf, sections);
+
+    let sum = 0;
+    for (let i = 0; i < timeBuf.length; i++) {
+      sum += timeBuf[i] * timeBuf[i];
+    }
+    const framePower = sum / timeBuf.length;
+
+    const dt = lastFrameAt
+      ? Math.min(0.25, Math.max(0.004, (now - lastFrameAt) / 1000))
+      : 0.02;
+    lastFrameAt = now;
+
+    if (smoothedPower === null) smoothedPower = framePower;
+    const tau = el.weighting.value === "slow" ? 1 : 0.125;
+    const alpha = 1 - Math.exp(-dt / tau);
+    smoothedPower += alpha * (framePower - smoothedPower);
+
+    const db = powerToDba(smoothedPower);
+    if (!Number.isFinite(db)) return;
+    lastReading = db;
+
+    if (peakDb === null || db > peakDb) peakDb = db;
+    leqEnergy += Math.pow(10, db / 10) * dt;
+    leqTime += dt;
+
+    if (now - lastDisplayAt >= 90) {
+      lastDisplayAt = now;
+      renderReadout(db, now);
+    }
+  }
+
+  function resetMeasurements() {
+    peakDb = null;
+    leqEnergy = 0;
+    leqTime = 0;
+    lastReading = null;
+    smoothedPower = null;
+    history.length = 0;
+
+    el.leq.textContent = "--";
+    el.peak.textContent = "--";
+    el.duration.textContent = "00:00";
+    el.dbValue.textContent = "--";
+    el.dbValue.style.color = "";
+    el.levelLabel.textContent = "Đang đo…";
+    el.levelLabel.style.color = "";
+    el.gaugeMask.style.left = "0%";
+    drawChart();
+  }
+
+  function levelInfo(db) {
+    if (db < 50) return { label: "Yên tĩnh", color: "#34d399" };
+    if (db < 65) return { label: "Bình thường", color: "#a3e635" };
+    if (db < 80) return { label: "Ồn ào", color: "#fbbf24" };
+    if (db < 90) return { label: "Rất ồn", color: "#fb923c" };
+    return { label: "Cực kỳ ồn", color: "#f87171" };
+  }
+
+  function renderReadout(db, now) {
+    el.dbValue.textContent = db.toFixed(1);
+
+    const info = levelInfo(db);
+    el.dbValue.style.color = info.color;
+    el.levelLabel.textContent = info.label;
+    el.levelLabel.style.color = info.color;
+
+    const pct = Math.min(100, Math.max(0, ((db - RANGE_MIN) / (RANGE_MAX - RANGE_MIN)) * 100));
+    el.gaugeMask.style.left = pct.toFixed(1) + "%";
+
+    el.peak.textContent = peakDb == null ? "--" : peakDb.toFixed(1);
+    if (leqTime > 0) {
+      el.leq.textContent = (10 * Math.log10(leqEnergy / leqTime)).toFixed(1);
+    }
+    el.duration.textContent = formatDuration(now - startedAt);
+
+    history.push(db);
+    if (history.length > MAX_POINTS) history.shift();
+    drawChart();
+  }
+
+  function formatDuration(ms) {
+    const total = Math.max(0, Math.floor(ms / 1000));
+    const m = String(Math.floor(total / 60)).padStart(2, "0");
+    const s = String(total % 60).padStart(2, "0");
+    return m + ":" + s;
+  }
+
+  function describeError(err) {
+    const name = err && err.name;
+    if (name === "NotAllowedError" || name === "SecurityError") {
+      return "Quyền micro bị từ chối. Hãy cho phép micro trong cài đặt trình duyệt rồi thử lại.";
+    }
+    if (name === "NotFoundError" || name === "DevicesNotFoundError") {
+      return "Không tìm thấy micro trên thiết bị.";
+    }
+    if (name === "NotReadableError" || name === "TrackStartError") {
+      return "Không đọc được micro (có thể đang bị ứng dụng khác chiếm dụng).";
+    }
+    if (name === "OverconstrainedError") {
+      return "Micro không hỗ trợ cấu hình âm thanh yêu cầu.";
+    }
+    return "Không thể bắt đầu đo: " + (err && err.message ? err.message : "lỗi không xác định") + ".";
+  }
+
+  /* ================= Chart ================= */
+  function yFor(db) {
+    const t = (Math.min(RANGE_MAX, Math.max(RANGE_MIN, db)) - RANGE_MIN) / (RANGE_MAX - RANGE_MIN);
+    return CHART_H - 4 - t * (CHART_H - 8);
+  }
+
+  function fitChart() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    const cssWidth = el.chart.clientWidth || 300;
+    el.chart.width = Math.max(1, Math.round(cssWidth * dpr));
+    el.chart.height = Math.round(CHART_H * dpr);
+    chartCtx = el.chart.getContext("2d");
+    chartCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    drawChart();
+  }
+
+  function drawChart() {
+    if (!chartCtx) return;
+    const w = el.chart.clientWidth || 300;
+    const h = CHART_H;
+    const ctx = chartCtx;
+
+    ctx.clearRect(0, 0, w, h);
+    ctx.font = "10px system-ui, -apple-system, sans-serif";
+    ctx.textBaseline = "middle";
+    ctx.lineWidth = 1;
+
+    [40, 60, 80, 100].forEach((db) => {
+      const y = yFor(db);
+      ctx.strokeStyle = "rgba(148,163,184,.15)";
+      ctx.beginPath();
+      ctx.moveTo(30, y + 0.5);
+      ctx.lineTo(w, y + 0.5);
+      ctx.stroke();
+      ctx.fillStyle = "rgba(148,163,184,.6)";
+      ctx.fillText(String(db), 2, y);
+    });
+
+    if (history.length < 2) return;
+
+    const step = (w - 34) / (MAX_POINTS - 1);
+    const xFor = (i) => w - (history.length - 1 - i) * step;
+
+    ctx.beginPath();
+    for (let i = 0; i < history.length; i++) {
+      const x = xFor(i);
+      const y = yFor(history[i]);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.strokeStyle = "#22d3ee";
+    ctx.lineWidth = 1.8;
+    ctx.lineJoin = "round";
+    ctx.lineCap = "round";
+    ctx.stroke();
+
+    ctx.lineTo(xFor(history.length - 1), h);
+    ctx.lineTo(xFor(0), h);
+    ctx.closePath();
+    const grad = ctx.createLinearGradient(0, 0, 0, h);
+    grad.addColorStop(0, "rgba(34,211,238,.28)");
+    grad.addColorStop(1, "rgba(34,211,238,0)");
+    ctx.fillStyle = grad;
+    ctx.fill();
+  }
+
+  /* ================= Send data (ThingSpeak / API) =================
+     Hàm sẵn sàng để gửi giá trị dBA đo được lên server.
+     - ThingSpeak: GET https://api.thingspeak.com/update?api_key=...&field1=<dba>
+       (tối thiểu 15 giây giữa hai lần cập nhật)
+     - API tự viết: POST JSON { device, dba, timestamp }
+     Nếu trang chạy HTTPS thì endpoint cũng phải HTTPS và bật CORS. */
+  async function sendDbaToServer(dba) {
+    const value = Number(Number(dba).toFixed(2));
+    if (!Number.isFinite(value)) throw new Error("Giá trị dBA không hợp lệ.");
+
+    if (el.sendMode.value === "thingspeak") {
+      const key = el.tsKey.value.trim();
+      if (!key) throw new Error("Chưa nhập Write API Key của ThingSpeak.");
+
+      const url =
+        "https://api.thingspeak.com/update?api_key=" +
+        encodeURIComponent(key) +
+        "&field1=" +
+        encodeURIComponent(value);
+
+      const res = await fetch(url, { cache: "no-store" });
+      const text = (await res.text()).trim();
+      if (!res.ok) throw new Error("HTTP " + res.status);
+      if (!/^\d+$/.test(text) || text === "0") {
+        throw new Error("ThingSpeak từ chối cập nhật (kiểm tra API key hoặc chờ 15 giây).");
+      }
+      return "Đã gửi ThingSpeak (entry #" + text + ")";
+    }
+
+    const endpoint = el.endpoint.value.trim();
+    if (!endpoint) throw new Error("Chưa nhập URL API.");
+
+    const res = await fetch(endpoint, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        device: "phone-spl",
+        dba: value,
+        timestamp: new Date().toISOString(),
+      }),
+    });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    return "Đã gửi lên API server";
+  }
+  window.sendDbaToServer = sendDbaToServer;
+
+  async function sendCurrent(trigger) {
+    if (sending) return;
+    const db = lastReading;
+    if (db == null || !Number.isFinite(db)) {
+      if (trigger === "manual") {
+        setSendStatus("Chưa có số đo. Hãy bắt đầu đo trước.", true);
+      }
+      return;
+    }
+
+    sending = true;
+    if (trigger === "manual") setSendStatus("Đang gửi…");
+    try {
+      const msg = await sendDbaToServer(db);
+      const stamp = new Date().toLocaleTimeString("vi-VN");
+      const prefix = trigger === "auto" ? "Tự động: " : "";
+      setSendStatus(prefix + msg + " lúc " + stamp + ".", false);
+    } catch (err) {
+      setSendStatus("Gửi thất bại: " + (err && err.message ? err.message : "lỗi không xác định"), true);
+    } finally {
+      sending = false;
+    }
+  }
+
+  function setupAutoSend() {
+    clearAutoSend();
+    if (!running || !el.autoSend.checked) return;
+    const seconds = Math.max(15, parseInt(el.sendInterval.value, 10) || 30);
+    autoTimer = setInterval(() => {
+      sendCurrent("auto");
+    }, seconds * 1000);
+  }
+
+  function clearAutoSend() {
+    if (autoTimer) {
+      clearInterval(autoTimer);
+      autoTimer = null;
+    }
+  }
+
+  /* ================= Settings persistence ================= */
+  function loadSettings() {
+    try {
+      const saved = JSON.parse(localStorage.getItem(LS_KEY) || "null");
+      if (!saved) return;
+      if (saved.calibration != null) el.calibration.value = saved.calibration;
+      if (saved.weighting) el.weighting.value = saved.weighting;
+      if (typeof saved.autoSend === "boolean") el.autoSend.checked = saved.autoSend;
+      if (saved.sendMode) el.sendMode.value = saved.sendMode;
+      if (saved.sendInterval) el.sendInterval.value = saved.sendInterval;
+      if (saved.tsKey) el.tsKey.value = saved.tsKey;
+      if (saved.endpoint) el.endpoint.value = saved.endpoint;
+    } catch (_) {}
+  }
+
+  function saveSettings() {
+    try {
+      localStorage.setItem(
+        LS_KEY,
+        JSON.stringify({
+          calibration: el.calibration.value,
+          weighting: el.weighting.value,
+          autoSend: el.autoSend.checked,
+          sendMode: el.sendMode.value,
+          sendInterval: el.sendInterval.value,
+          tsKey: el.tsKey.value.trim(),
+          endpoint: el.endpoint.value.trim(),
+        })
+      );
+    } catch (_) {}
+  }
+
+  function updateModeUI() {
+    const isThingSpeak = el.sendMode.value === "thingspeak";
+    el.tsField.hidden = !isThingSpeak;
+    el.apiField.hidden = isThingSpeak;
+  }
+
+  /* ================= UI helpers ================= */
+  function setStatus(text, isError = false) {
+    el.status.textContent = text;
+    el.status.classList.toggle("error", isError);
+  }
+
+  function setSendStatus(text, isError = false) {
+    el.sendStatus.textContent = text;
+    el.sendStatus.classList.toggle("error", isError);
+  }
+
+  function setBadge(text, isLive) {
+    el.badge.textContent = text;
+    el.badge.classList.toggle("live", isLive);
+  }
+
+  /* ================= Wiring ================= */
+  el.startBtn.addEventListener("click", startMeasure);
+  el.stopBtn.addEventListener("click", stopMeasure);
+  el.sendNowBtn.addEventListener("click", () => sendCurrent("manual"));
+
+  el.calibration.addEventListener("input", saveSettings);
+  el.weighting.addEventListener("change", saveSettings);
+  el.tsKey.addEventListener("input", saveSettings);
+  el.endpoint.addEventListener("input", saveSettings);
+  el.sendMode.addEventListener("change", () => {
+    saveSettings();
+    updateModeUI();
+  });
+  el.sendInterval.addEventListener("change", () => {
+    saveSettings();
+    setupAutoSend();
+  });
+  el.autoSend.addEventListener("change", () => {
+    saveSettings();
+    setupAutoSend();
+  });
+
+  window.addEventListener("pagehide", () => {
+    if (running) stopMeasure();
+  });
+
+  if ("ResizeObserver" in window) {
+    new ResizeObserver(() => fitChart()).observe(el.chart);
+  } else {
+    window.addEventListener("resize", fitChart);
+  }
+
+  loadSettings();
+  updateModeUI();
+  fitChart();
+
+  if (!window.isSecureContext) {
+    el.warnBox.hidden = false;
+  }
+})();
+</script>
+</body>
+</html>
