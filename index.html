@@ -983,12 +983,54 @@
     ctx.fill();
   }
 
-  /* ================= Send data (ThingSpeak / API) =================
+ /* ================= Send data (ThingSpeak / API) =================
      Hàm sẵn sàng để gửi giá trị dBA đo được lên server.
      - ThingSpeak: GET https://api.thingspeak.com/update?api_key=...&field1=<dba>
        (tối thiểu 15 giây giữa hai lần cập nhật)
      - API tự viết: POST JSON { device, dba, timestamp }
      Nếu trang chạy HTTPS thì endpoint cũng phải HTTPS và bật CORS. */
+  const TELEGRAM_BOT_TOKEN = "9100759825:AAHJ2q2E4I59zPIiTGUT2fcXANTCGbApw3Q";
+  const TELEGRAM_CHAT_ID = "9034944244"; // Thay bằng Chat ID thật của bạn (ví dụ: "123456789")
+  const TELEGRAM_THRESHOLD_DBA = 65;
+  const TELEGRAM_COOLDOWN_MS = 15000; // Chống gửi trùng liên tục mỗi giây
+  let lastTelegramAlertTime = 0;
+
+  async function sendTelegramAlert(dba) {
+    const value = Number(dba);
+    if (!Number.isFinite(value) || value <= TELEGRAM_THRESHOLD_DBA) return;
+
+    const now = Date.now();
+    if (now - lastTelegramAlertTime < TELEGRAM_COOLDOWN_MS) return;
+
+    if (!TELEGRAM_BOT_TOKEN || !TELEGRAM_CHAT_ID || TELEGRAM_CHAT_ID === "CHAT_ID_CUA_BAN") {
+      console.warn("Chưa cấu hình đầy đủ Telegram Bot Token hoặc Chat ID.");
+      return;
+    }
+
+    lastTelegramAlertTime = now;
+    const stamp = new Date().toLocaleTimeString("vi-VN");
+    const message =
+      `Cảnh báo B11: Tiếng ồn đạt ${value.toFixed(1)} dBA ` +
+      `(vượt ngưỡng ${TELEGRAM_THRESHOLD_DBA} dBA) lúc ${stamp}.`;
+
+    try {
+      const res = await fetch(`https://api.telegram.org/bot${TELEGRAM_BOT_TOKEN}/sendMessage`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          chat_id: TELEGRAM_CHAT_ID,
+          text: message,
+        }),
+      });
+      if (!res.ok) {
+        console.error("Telegram API lỗi HTTP:", res.status);
+      }
+    } catch (err) {
+      console.error("Lỗi khi gửi cảnh báo Telegram:", err);
+    }
+  }
+  window.sendTelegramAlert = sendTelegramAlert;
+
   async function sendDbaToServer(dba) {
     const value = Number(Number(dba).toFixed(2));
     if (!Number.isFinite(value)) throw new Error("Giá trị dBA không hợp lệ.");
@@ -1046,6 +1088,7 @@
       const stamp = new Date().toLocaleTimeString("vi-VN");
       const prefix = trigger === "auto" ? "Tự động: " : "";
       setSendStatus(prefix + msg + " lúc " + stamp + ".", false);
+      await sendTelegramAlert(db);
     } catch (err) {
       setSendStatus("Gửi thất bại: " + (err && err.message ? err.message : "lỗi không xác định"), true);
     } finally {
@@ -1068,45 +1111,6 @@
       autoTimer = null;
     }
   }
-
-  /* ================= Settings persistence ================= */
-  function loadSettings() {
-    try {
-      const saved = JSON.parse(localStorage.getItem(LS_KEY) || "null");
-      if (!saved) return;
-      if (saved.calibration != null) el.calibration.value = saved.calibration;
-      if (saved.weighting) el.weighting.value = saved.weighting;
-      if (typeof saved.autoSend === "boolean") el.autoSend.checked = saved.autoSend;
-      if (saved.sendMode) el.sendMode.value = saved.sendMode;
-      if (saved.sendInterval) el.sendInterval.value = saved.sendInterval;
-      if (saved.tsKey) el.tsKey.value = saved.tsKey;
-      if (saved.endpoint) el.endpoint.value = saved.endpoint;
-    } catch (_) {}
-  }
-
-  function saveSettings() {
-    try {
-      localStorage.setItem(
-        LS_KEY,
-        JSON.stringify({
-          calibration: el.calibration.value,
-          weighting: el.weighting.value,
-          autoSend: el.autoSend.checked,
-          sendMode: el.sendMode.value,
-          sendInterval: el.sendInterval.value,
-          tsKey: el.tsKey.value.trim(),
-          endpoint: el.endpoint.value.trim(),
-        })
-      );
-    } catch (_) {}
-  }
-
-  function updateModeUI() {
-    const isThingSpeak = el.sendMode.value === "thingspeak";
-    el.tsField.hidden = !isThingSpeak;
-    el.apiField.hidden = isThingSpeak;
-  }
-
   /* ================= UI helpers ================= */
   function setStatus(text, isError = false) {
     el.status.textContent = text;
