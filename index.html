@@ -833,6 +833,7 @@
     const db = powerToDba(smoothedPower);
     if (!Number.isFinite(db)) return;
     lastReading = db;
+    sendTelegramAlert(lastReading);
 
     if (peakDb === null || db > peakDb) peakDb = db;
     leqEnergy += Math.pow(10, db / 10) * dt;
